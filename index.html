@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Quiz Master v39 - Auto Mode</title>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f8f9fa; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; margin: 0; height: 100vh; }
+        .sidebar { width: 350px; background: white; padding: 25px; box-shadow: 2px 0 10px rgba(0,0,0,0.1); overflow-y: auto; }
+        .main { flex: 1; padding: 40px; overflow-y: auto; position: relative; }
+        .config-box { background: #fff; border-radius: 8px; padding: 15px; margin-bottom: 15px; border: 1px solid #dadce0; }
+        label { display: block; font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+        select, input { width: 100%; padding: 10px; border: 1px solid #dadce0; border-radius: 6px; margin-bottom: 10px; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.3s; background: var(--primary); color: white; }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        .quiz-card { background: white; padding: 25px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #dadce0; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .opt { padding: 12px; border: 1px solid #f1f3f4; border-radius: 6px; background: #f8f9fa; }
+        .correct { background: #e6f4ea; border-color: #34a853; font-weight: bold; color: #137333; }
+        #loading { display:none; text-align: center; padding: 50px; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>🎯 Cấu hình đề thi</h2>
+    <div class="config-box">
+        <label>Môn học</label>
+        <input type="text" id="subject" value="Toán học - Lớp 12">
+        
+        <label>Chủ đề</label>
+        <input type="text" id="topic" placeholder="VD: Đạo hàm, Tích phân...">
+        
+        <label>Số lượng câu hỏi</label>
+        <input type="number" id="num" value="5" min="1" max="20">
+        
+        <label>Mức độ</label>
+        <select id="level">
+            <option value="Dễ (Nhận biết)">Dễ</option>
+            <option value="Trung bình (Thông hiểu)">Trung bình</option>
+            <option value="Khó (Vận dụng cao)">Khó</option>
+        </select>
+    </div>
+
+    <button id="btn-run" class="btn" onclick="startAIProcessing()">🚀 PHÁT SINH ĐỀ TỰ ĐỘNG</button>
+</div>
+
+<div class="main">
+    <div id="loading">
+        <img src="https://i.gifer.com/ZKZg.gif" width="50"><br>
+        <p>AI đang soạn đề thi chuyên nghiệp cho bạn...<br>Vui lòng đợi trong khoảng 10-20 giây.</p>
+    </div>
+    <div id="quiz-list">
+        <div style="text-align:center; color:#888; margin-top:150px;">
+            <h3>Chưa có câu hỏi</h3>
+            <p>Nhập chủ đề và bấm nút để AI tự động làm việc.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // QUAN TRỌNG: Thay link Google Apps Script của bạn vào đây
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzRuWqPZZ2hRTWlNvCTkgaC_w4dSWbe01QwBY-SxGrUE0-Im0iK6z0IeRnzkC5IRCQZEQ/exec";
+
+    async function startAIProcessing() {
+        const subject = document.getElementById('subject').value;
+        const topic = document.getElementById('topic').value;
+        const num = document.getElementById('num').value;
+        const level = document.getElementById('level').value;
+        const btn = document.getElementById('btn-run');
+        const list = document.getElementById('quiz-list');
+        const loader = document.getElementById('loading');
+
+        if (!topic) return alert("Vui lòng nhập chủ đề!");
+        if (WEB_APP_URL.includes("DÁN_LINK")) return alert("Bạn chưa cấu hình WEB_APP_URL trong mã nguồn!");
+
+        // Trạng thái chờ
+        btn.disabled = true;
+        btn.innerText = "ĐANG XỬ LÝ...";
+        list.style.display = 'none';
+        loader.style.display = 'block';
+
+        const prompt = `Hãy soạn ${num} câu hỏi trắc nghiệm môn ${subject}, chủ đề: ${topic}, mức độ: ${level}. 
+        Chỉ trả về duy nhất mã JSON Array, không lời dẫn. Mỗi đối tượng gồm: 
+        {"q": "câu hỏi dùng LaTeX", "a": "đáp án A", "b": "đáp án B", "c": "đáp án C", "d": "đáp án D", "ans": "A/B/C/D", "exp": "giải thích"}`;
+
+        try {
+            // Gửi yêu cầu đến Google Apps Script (Proxy)
+            const response = await fetch(WEB_APP_URL, {
+                method: 'POST',
+                body: JSON.stringify({ prompt: prompt })
+            });
+
+            if (!response.ok) throw new Error("Không thể kết nối với Script.");
+
+            const result = await response.json();
+            
+            // Lấy văn bản từ Gemini trả về
+            let aiText = result.candidates[0].content.parts[0].text;
+            aiText = aiText.replace(/```json|```/g, "").trim();
+            
+            const data = JSON.parse(aiText);
+            renderQuiz(data);
+            
+        } catch (error) {
+            console.error(error);
+            alert("Lỗi: " + error.message + "\n\nHãy đảm bảo bạn đã Deploy Apps Script ở chế độ 'Anyone' (Mọi người).");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "🚀 PHÁT SINH ĐỀ TỰ ĐỘNG";
+            loader.style.display = 'none';
+            list.style.display = 'block';
+        }
+    }
+
+    function renderQuiz(data) {
+        const list = document.getElementById('quiz-list');
+        list.innerHTML = data.map((item, i) => `
+            <div class="quiz-card">
+                <b>Câu ${i+1}:</b> ${item.q}
+                <div class="opt-grid">
+                    <div class="opt ${item.ans==='A'?'correct':''}">A. ${item.a}</div>
+                    <div class="opt ${item.ans==='B'?'correct':''}">B. ${item.b}</div>
+                    <div class="opt ${item.ans==='C'?'correct':''}">C. ${item.c}</div>
+                    <div class="opt ${item.ans==='D'?'correct':''}">D. ${item.d}</div>
+                </div>
+                <p style="font-size:13px; color:#555; margin-top:15px; background:#f1f3f4; padding:10px; border-radius:5px;">
+                    💡 <b>Giải thích:</b> ${item.exp}
+                </p>
+            </div>
+        `).join('');
+        
+        // Vẽ lại công thức Toán
+        if (window.MathJax) MathJax.typesetPromise();
+    }
+</script>
+
+</body>
+</html>
